@@ -1,5 +1,5 @@
 # ── Builder stage: full install (build needs devDependencies: tailwind, gsap) ─
-FROM node:22-alpine@sha256:0a7108bf6c7bf5de370ffb1a3ed6be93d405b43ff159f681a8d18c0e2bc2e402 AS builder
+FROM node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS builder
 
 WORKDIR /app
 
@@ -10,13 +10,17 @@ COPY . .
 RUN npm ci && npm run build
 
 # ── Runtime stage: only the self-contained Nitro output, non-root user ───────
-FROM node:22-alpine@sha256:0a7108bf6c7bf5de370ffb1a3ed6be93d405b43ff159f681a8d18c0e2bc2e402 AS runtime
+FROM node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS runtime
 
 WORKDIR /app
 
 COPY --from=builder /app/.output ./.output
 
-RUN addgroup -S appgroup && adduser -S appuser -G appgroup \
+# The server runs on plain `node`: the npm, npx and corepack the base image ships are never used
+# here, and their bundled dependencies (cross-spawn, tar…) were most of what scanners flagged.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+        /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+    && addgroup -S appgroup && adduser -S appuser -G appgroup \
     && chown -R appuser:appgroup /app
 
 USER appuser

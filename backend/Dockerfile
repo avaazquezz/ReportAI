@@ -4,7 +4,7 @@
 FROM ghcr.io/astral-sh/uv:0.12.5@sha256:e85be844203885286c60ffad8a858d48afb6c5a5c237ca0e67f12e74b8f174b1 AS uv
 
 # ── Builder stage: includes dev tooling (ruff, mypy, pytest) ────────────────
-FROM python:3.11-slim@sha256:e41613d42d4891e4930f79523f93f81bbc7632584ec65e36ab055f41a800b41e AS builder
+FROM python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34 AS builder
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential libpq-dev curl \
@@ -29,7 +29,7 @@ RUN --mount=from=uv,source=/uv,target=/bin/uv \
     uv sync --frozen --extra dev
 
 # ── Runtime stage: lean, no dev tooling, non-root user ──────────────────────
-FROM python:3.11-slim@sha256:e41613d42d4891e4930f79523f93f81bbc7632584ec65e36ab055f41a800b41e AS runtime
+FROM python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34 AS runtime
 
 # The release this image is (set by the publish workflow): shown in the panel and compared with
 # the latest release to tell the installation's administrator an update is out.
@@ -46,8 +46,11 @@ ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
     UV_LINK_MODE=copy \
     PATH="/opt/venv/bin:$PATH"
 
+# uv's download cache lives in a cache mount, not in a layer: left in the image it doubled its
+# size and made scanners report every vulnerable package twice.
 COPY pyproject.toml uv.lock README.md ./
 RUN --mount=from=uv,source=/uv,target=/bin/uv \
+    --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-install-project
 
 COPY app ./app/
@@ -56,6 +59,7 @@ COPY alembic ./alembic/
 COPY scripts ./scripts/
 
 RUN --mount=from=uv,source=/uv,target=/bin/uv \
+    --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-editable
 
 # /app/storage must exist and belong to appuser *before* the volume is mounted on it: Docker
